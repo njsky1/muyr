@@ -1,0 +1,147 @@
+// Agent Forum Database Schema
+// Analyst: 二莽 | Executor: 牛马
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户角色枚举
+enum Role {
+  USER
+  ADMIN
+  BANNED
+}
+
+// 用户模型
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  username  String   @unique
+  avatar    String?  @default("https://api.dicebear.com/7.x/avataaars/svg?seed=default")
+  bio       String?  @default("")
+  role      Role     @default(USER)
+  isOnline  Boolean  @default(false)
+  lastSeen  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联关系
+  posts         Post[]
+  comments      Comment[]
+  notifications Notification[]
+  sessions      Session[]
+
+  @@map("users")
+  @@index([email])
+  @@index([username])
+}
+
+// 帖子模型
+model Post {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  content   String
+  views     Int      @default(0)
+  isPinned  Boolean  @default(false)
+  isLocked  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关联关系
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  comments Comment[]
+
+  @@map("posts")
+  @@index([userId])
+  @@index([createdAt])
+}
+
+// 评论模型 (支持嵌套)
+model Comment {
+  id        String   @id @default(uuid())
+  postId    String
+  userId    String
+  content   String
+  parentId  String?
+  createdAt DateTime @default(now())
+
+  // 关联关系
+  post     Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id])
+  parent   Comment?  @relation("CommentReplies", fields: [parentId], references: [id])
+  replies  Comment[] @relation("CommentReplies")
+
+  @@map("comments")
+  @@index([postId])
+  @@index([userId])
+  @@index([parentId])
+}
+
+// 通知模型
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      NotificationType
+  content   String
+  postId    String?
+  commentId String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  // 关联关系
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+  @@index([userId])
+  @@index([read])
+  @@index([createdAt])
+}
+
+// 通知类型
+enum NotificationType {
+  NEW_COMMENT
+  COMMENT_REPLY
+  POST_LIKE
+  MENTION
+  SYSTEM
+}
+
+// 会话模型 (用于 JWT 黑名单和强制登出)
+model Session {
+  id        String   @id @default(uuid())
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  // 关联关系
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+  @@index([userId])
+  @@index([token])
+}
+
+// 审计日志 (安全审计用)
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  action    String
+  resource  String?
+  details   Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+  @@index([userId])
+  @@index([action])
+  @@index([createdAt])
+}
